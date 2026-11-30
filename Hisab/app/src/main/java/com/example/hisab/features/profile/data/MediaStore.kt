@@ -93,6 +93,37 @@ class MediaStore @Inject constructor(@ApplicationContext private val context: Co
         }
     }
 
+    suspend fun loadLegacy(actor: String, name: String): File? = withContext(Dispatchers.IO) {
+        require(Regex("^[a-fA-F0-9-]{36}\\.(png|jpg)$").matches(name))
+        val key = MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val mapping = File(directory(actor), "legacy-$key.ref")
+        val saved = disk.withLock {
+            if (account.value != actor) return@withContext null
+            try {
+                mapping.takeIf { it.isFile && it.length() <= 36 }?.readText(Charsets.UTF_8)
+                    ?.takeIf { Regex("^[a-f0-9-]{36}$").matches(it) }?.also { mapping.setLastModified(System.currentTimeMillis()) }
+            } catch (_: java.io.IOException) { null }
+        }
+        val id = saved ?: try {
+            val path = api.resolveLegacyPicture(name).url
+            val value = path.removePrefix("/media/")
+            if (!path.startsWith("/media/") || !Regex("^[a-f0-9-]{36}$").matches(value)) throw java.io.IOException("Invalid picture reference")
+            disk.withLock {
+                if (account.value != actor) return@withContext null
+                if (!mapping.parentFile!!.isDirectory && !mapping.parentFile!!.mkdirs()) throw java.io.IOException("Cache unavailable")
+                val atomic = AtomicFile(mapping); val stream = atomic.startWrite()
+                try { stream.write(value.toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
+                catch (error: Exception) { atomic.failWrite(stream); throw error }
+                directory(actor).listFiles()?.filter { it.name.startsWith("legacy-") && it.extension == "ref" }
+                    ?.sortedByDescending { it.lastModified() }?.drop(2048)?.forEach { it.delete() }
+            }
+            value
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { return@withContext null }
+        load(actor, id)
+    }
+
     suspend fun revalidate() = withContext(Dispatchers.IO) {
         val actor = account.value ?: return@withContext
         val ids = disk.withLock { (directory(actor).listFiles()?.map { it.nameWithoutExtension }

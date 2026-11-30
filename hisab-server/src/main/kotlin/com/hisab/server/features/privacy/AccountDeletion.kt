@@ -11,7 +11,8 @@ import io.ktor.http.HttpStatusCode
 import org.bson.Document
 import java.util.UUID
 
-internal suspend fun permanentlyDeleteAccount(actor: String, password: String, confirmedId: String) {
+internal suspend fun permanentlyDeleteAccount(actor: String, password: String, confirmedId: String, clientProof: String? = null) {
+    clientProof?.let(::deletionProofDigest)
     if (confirmedId != actor || !PasswordUtil.acceptsInput(password)) {
         throw RequestFailure(HttpStatusCode.BadRequest, "Select your account and confirm with its password")
     }
@@ -33,6 +34,7 @@ internal suspend fun permanentlyDeleteAccount(actor: String, password: String, c
                 val others = group.getList("members", String::class.java).orEmpty().filterNot { it == actor }
                 if (others.isEmpty()) {
                     DB.entries.deleteMany(session, eq("groupId", id))
+                    DB.ledgerCommands.deleteMany(session, eq("groupId", id))
                     DB.requests.deleteMany(session, eq("groupId", id))
                     DB.groups.deleteOne(session, eq("_id", id))
                     DB.mediaReferences.deleteOne(session, eq("_id", "group:$id"))
@@ -48,7 +50,8 @@ internal suspend fun permanentlyDeleteAccount(actor: String, password: String, c
         }
         // Remove the account's private copies and anonymize its identity in other owners' historical copies.
         for (collection in listOf(DB.archives, DB.archiveRecords, DB.recovered, DB.recoveredRecords, DB.recoveryJobs,
-            DB.privacyRequests, DB.devices, DB.notificationOutbox, DB.notificationDeliveries, DB.notificationPreferences)) collection.deleteMany(session, eq("ownerId", actor))
+            DB.privacyRequests, DB.devices, DB.notificationOutbox, DB.notificationDeliveries, DB.notificationPreferences,
+            DB.ledgerCommands)) collection.deleteMany(session, eq("ownerId", actor))
         DB.notificationOutbox.updateMany(session, eq("actorId", actor), Updates.combine(Updates.set("actorId", anonymous),
             Updates.set("title", "Hisab updated"), Updates.set("body", "Shared records changed. Open Hisab to view them.")))
         for (collection in listOf(DB.archiveRecords, DB.recoveredRecords)) {
@@ -81,7 +84,17 @@ internal suspend fun permanentlyDeleteAccount(actor: String, password: String, c
         }
         DB.mediaReferences.deleteMany(session, or(eq("ownerId", actor), eq("_id", "profile:$actor")))
         DB.users.deleteOne(session, eq("_id", actor))
+        // A random, unlinked receipt lets the originating device finish cleanup if the 204 is lost.
+        clientProof?.let { proof -> DB.deletionReceipts.insertOne(session, Document("_id", deletionProofDigest(proof))
+            .append("expiresAt", java.util.Date(System.currentTimeMillis() + DELETION_RECEIPT_LIFETIME))) }
     }
+}
+
+internal const val DELETION_RECEIPT_LIFETIME = 7L * 86_400_000
+internal fun deletionProofDigest(proof: String): String {
+    if (!Regex("^[a-f0-9]{64}$").matches(proof)) throw RequestFailure(HttpStatusCode.BadRequest, "Invalid deletion confirmation")
+    return java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray(Charsets.US_ASCII))
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
 }
 
 internal val legacyFileName = Regex("^[a-fA-F0-9-]{36}\\.(png|jpg)$")

@@ -149,7 +149,7 @@ class DashboardViewModel @Inject constructor(
         val original = _uiState.value.groups.firstOrNull { it.id == groupId } ?: return
         refreshJob?.cancel()
         _uiState.update { it.copy(groups = it.groups.filterNot { row -> row.id == groupId }, deletingIds = it.deletingIds + groupId) }
-        viewModelScope.launch {
+        viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             try {
                 groupRepository.deleteGroup(groupId)
                 if (sessionManager.currentUserId.value != actor) return@launch

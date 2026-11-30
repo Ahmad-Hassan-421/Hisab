@@ -85,6 +85,7 @@ internal fun verifiedRelease(release: GitHubRelease, metadata: ReleaseManifest):
 }
 
 internal object GitHubReleaseClient {
+    private val cache = ReleaseLookupCache()
     private val log = LoggerFactory.getLogger(GitHubReleaseClient::class.java)
     private const val GITHUB_RELEASE_URL = "https://api.github.com/repos/Ahmad-Hassan-421/Hisab/releases/latest"
 
@@ -106,7 +107,9 @@ internal object GitHubReleaseClient {
         }
     }
 
-    suspend fun fetchLatestRelease(): Pair<HttpStatusCode, AppUpdateResponse?> {
+    suspend fun fetchLatestRelease(): Pair<HttpStatusCode, AppUpdateResponse?> = cache.read { fetchUncachedRelease() }
+
+    private suspend fun fetchUncachedRelease(): Pair<HttpStatusCode, AppUpdateResponse?> {
         val githubToken = System.getenv("GITHUB_TOKEN")?.trim()
         return try {
             val response: HttpResponse = httpClient.get(GITHUB_RELEASE_URL) {

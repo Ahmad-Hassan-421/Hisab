@@ -9,10 +9,12 @@ import javax.inject.Singleton
 
 @Singleton
 class ApiRequestRepository @Inject constructor(
-    private val api: HisabApiService
+    private val api: HisabApiService,
+    private val credentials: com.example.hisab.util.SessionCredentials
 ) : RequestRepository {
-    override suspend fun sendRequest(receiverUniqueId: String, groupId: String): HisabRequest =
+    override suspend fun sendRequest(receiverUniqueId: String, groupId: String): HisabRequest = com.example.hisab.util.withSessionSnapshot(credentials) {
         api.sendRequest(SendRequestRequest(receiverUniqueId, groupId)).toDomain()
+    }
 
     override suspend fun getPendingRequests(receiverId: String): List<HisabRequest> =
         api.getPendingRequests(receiverId).map { it.toDomain() }
@@ -21,11 +23,13 @@ class ApiRequestRepository @Inject constructor(
         CursorPage(page.items.map { it.toDomain() }, page.nextCursor)
     }
 
-    override suspend fun acceptRequest(requestId: String): HisabRequest =
+    override suspend fun acceptRequest(requestId: String): HisabRequest = com.example.hisab.util.withSessionSnapshot(credentials) {
         api.updateRequest(requestId, UpdateRequestRequest("accepted")).toDomain("accepted")
+    }
 
-    override suspend fun declineRequest(requestId: String): HisabRequest =
+    override suspend fun declineRequest(requestId: String): HisabRequest = com.example.hisab.util.withSessionSnapshot(credentials) {
         api.updateRequest(requestId, UpdateRequestRequest("declined")).toDomain("declined")
+    }
 
     private fun HisabRequestDto.toDomain(defaultStatus: String = "pending") = HisabRequest(
         id = id,

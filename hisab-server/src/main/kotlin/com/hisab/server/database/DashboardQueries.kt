@@ -25,7 +25,7 @@ internal suspend fun dashboardSummary(actor: String): DashboardSummary = MongoCl
         operation("match", Filters.and(Filters.or(Filters.eq("debtorId", actor), Filters.eq("creditorId", actor)),
             Filters.expr(expression("ne", "$" + "debtorId", "$" + "creditorId")))),
         ledgerAmountGroup(identity, positive), operation("lookup", groupAccess),
-        operation("match", Filters.exists("access.0")), operation("project", Document("exact", 1).append("legacy", 1)))
+        operation("match", Filters.exists("access.0")), operation("project", Document("exact", 1).append("legacy", 1).append("invalid", 1)))
     var debt = BigDecimal.ZERO
     var receive = BigDecimal.ZERO
     // Stream reduced pairs; never download histories or accumulate all pairs in server memory.

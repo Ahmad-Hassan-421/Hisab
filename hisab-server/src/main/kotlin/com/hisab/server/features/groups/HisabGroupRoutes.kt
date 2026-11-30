@@ -1,5 +1,7 @@
 package com.hisab.server.features.groups
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.features.realtime.WebSocketManager
 import com.hisab.server.models.HisabEntryDocument
@@ -25,6 +27,7 @@ import kotlinx.serialization.Serializable
 import org.litote.kmongo.and
 import org.litote.kmongo.contains
 import org.litote.kmongo.eq
+import org.litote.kmongo.or
 
 @Serializable data class CreateGroupRequest(val name: String, val members: List<String>)
 
@@ -56,7 +59,7 @@ internal suspend fun lockGroupForMember(session: ClientSession, groupId: String,
 }
 
 fun Route.hisabGroupRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/groups") {
             install(PrivacyAccess)
             get {
@@ -88,15 +91,29 @@ fun Route.hisabGroupRoutes() {
             post("/{id}/leave") {
                 val id = call.parameters["id"] ?: return@post call.respondFailure(HttpStatusCode.BadRequest)
                 val userId = call.authenticatedUserId
-                
-                val groups = MongoClientProvider.groups
-                val updated = groups.findOneAndUpdate(
-                    and(HisabGroupDocument::id eq id, HisabGroupDocument::members contains userId),
-                    Updates.combine(Updates.pull("members", userId), Updates.addToSet("exMembers", userId), Updates.inc("ledgerRevision", 1L)),
-                    FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER)
-                )
-                if (updated == null && groups.findOneById(id) == null) {
-                    return@post call.respondFailure(HttpStatusCode.NotFound)
+                val updated = MongoClientProvider.transaction { session ->
+                    lockAccount(session, userId)
+                    val groups = MongoClientProvider.groups
+                    val left = groups.findOneAndUpdate(
+                        session,
+                        and(HisabGroupDocument::id eq id, HisabGroupDocument::members contains userId),
+                        Updates.combine(Updates.pull("members", userId), Updates.addToSet("exMembers", userId), Updates.inc("ledgerRevision", 1L)),
+                        FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER)
+                    )
+                    if (left == null && groups.findOne(session, HisabGroupDocument::id eq id) == null) {
+                        throw RequestFailure(HttpStatusCode.NotFound, "Group not found")
+                    }
+                    if (left != null) {
+                        MongoClientProvider.requests.deleteMany(
+                            session,
+                            and(
+                                HisabRequestDocument::groupId eq id,
+                                HisabRequestDocument::status eq "pending",
+                                or(HisabRequestDocument::senderId eq userId, HisabRequestDocument::receiverId eq userId)
+                            )
+                        )
+                    }
+                    left
                 }
                 updated?.members?.forEach { WebSocketManager.notifyUser(it, "GROUP_UPDATED") }
                 call.respond(HttpStatusCode.OK)

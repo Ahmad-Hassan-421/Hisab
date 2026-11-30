@@ -51,7 +51,7 @@ class PushPublisher @Inject constructor(@ApplicationContext private val context:
         try {
             if (tokens.getUserId() != owner || tokens.getToken().isNullOrBlank()) return
             manager.notify(event.eventId, 0, notification)
-            state.markDelivered(owner, event.eventId)
+            state.markDelivered(owner, event.eventId, event.expiresAt)
         } catch (_: SecurityException) { /* Android permission can change during message handling. */ }
     }
 }

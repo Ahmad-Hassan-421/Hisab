@@ -1,5 +1,7 @@
 package com.hisab.server.features.ledger
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.features.groups.requireGroupMember
 import com.hisab.server.features.groups.lockGroupForMember
 
@@ -43,18 +45,18 @@ private val entryTypes = setOf("EXPENSE", "DIRECT_DEBT", REPAYMENT)
 private const val AMOUNT_SCALE = 3
 private val maxAmount = BigDecimal("1000000000")
 
-private fun CreateEntryRequest.isValidFor(group: HisabGroupDocument, actor: String): Boolean =
+private fun CreateEntryRequest.isValidFor(group: HisabGroupDocument, actor: String, active: Set<String>, former: Set<String>): Boolean =
     groupId == group.id && debtorId != creditorId &&
         (debtorId == actor || creditorId == actor) &&
-        canRecordEntryFor(debtorId, group) && canRecordEntryFor(creditorId, group) &&
+        canRecordEntryFor(debtorId, active, former) && canRecordEntryFor(creditorId, active, former) &&
         description.length <= 500
 
-private fun CreateEntryRequest.canRecordEntryFor(userId: String, group: HisabGroupDocument): Boolean =
-    userId in group.members || (type == REPAYMENT && userId in group.exMembers)
+private fun CreateEntryRequest.canRecordEntryFor(userId: String, active: Set<String>, former: Set<String>): Boolean =
+    userId in active || (type == REPAYMENT && userId in former)
 
 private fun CreateEntryRequest.toDocument(actor: String): HisabEntryDocument {
     if (type !in entryTypes) throw RequestFailure(HttpStatusCode.BadRequest, "Invalid ledger entry type")
-    val decimal = amount.content.toBigDecimalOrNull()
+    val decimal = amount.content.takeIf { it.length <= 64 }?.toBigDecimalOrNull()
     val requiresLedgerPrecision = clientEntryId != null || type == REPAYMENT
     if (decimal == null || decimal.signum() <= 0 || decimal > maxAmount ||
         (requiresLedgerPrecision && decimal.stripTrailingZeros().scale() > AMOUNT_SCALE) ||
@@ -72,15 +74,23 @@ private fun CreateEntryRequest.toDocument(actor: String): HisabEntryDocument {
     return HisabEntryDocument(id.toString(), groupId, debtorId, creditorId, decimal.toDouble(), description, type = type)
 }
 
-private suspend fun persistEntries(inputs: List<CreateEntryRequest>, actor: String): List<HisabEntryDocument> {
+private suspend fun persistEntries(inputs: List<CreateEntryRequest>, actor: String): List<HisabEntryDocument> =
+    MongoClientProvider.transaction { session ->
+        val group = lockGroupForMember(session, inputs.first().groupId, actor)
+        persistEntriesLocked(inputs, actor, group, session)
+    }
+
+/** Reused by bounded writes inside one already-locked, atomic split transaction. */
+internal suspend fun persistEntriesLocked(inputs: List<CreateEntryRequest>, actor: String,
+    group: HisabGroupDocument, session: com.mongodb.reactivestreams.client.ClientSession,
+    active: Set<String> = group.members.toSet(), former: Set<String> = group.exMembers.toSet()): List<HisabEntryDocument> {
     val documents = inputs.map { it.toDocument(actor) }
     if (documents.map { it.id }.distinct().size != documents.size) {
         throw RequestFailure(HttpStatusCode.BadRequest, "Duplicate client entry ID in batch")
     }
     val entries = MongoClientProvider.entries
-    return MongoClientProvider.transaction { session ->
-        val group = lockGroupForMember(session, documents.first().groupId, actor)
-        if (inputs.any { !it.isValidFor(group, actor) }) {
+    return run {
+        if (inputs.any { !it.isValidFor(group, actor, active, former) }) {
             throw RequestFailure(HttpStatusCode.BadRequest, "Invalid ledger entry")
         }
         val existingById = entries.find(session, Filters.`in`("_id", documents.map { it.id })).toList().associateBy { it.id }
@@ -142,7 +152,7 @@ private fun HisabEntryDocument.ledgerPair(): Pair<String, String> =
     if (debtorId <= creditorId) debtorId to creditorId else creditorId to debtorId
 
 fun Route.hisabEntryRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/entries") {
             install(PrivacyAccess)
             get {
@@ -160,6 +170,20 @@ fun Route.hisabEntryRoutes() {
                 val req = call.receive<CreateEntryRequest>()
                 val entry = persistEntries(listOf(req), call.authenticatedUserId).single()
                 call.respond(HttpStatusCode.Created, entry)
+            }
+
+            post("/split") {
+                if (call.request.headers["X-Hisab-Account"] != call.authenticatedUserId) {
+                    throw RequestFailure(HttpStatusCode.Conflict, "The active account changed")
+                }
+                call.respond(HttpStatusCode.Created, splitExpense(call.receive<SplitExpenseRequest>(), call.authenticatedUserId))
+            }
+
+            post("/repayments") {
+                if (call.request.headers["X-Hisab-Account"] != call.authenticatedUserId) {
+                    throw RequestFailure(HttpStatusCode.Conflict, "The active account changed")
+                }
+                call.respond(HttpStatusCode.Created, recordRepayments(call.receive<RepaymentCommand>(), call.authenticatedUserId))
             }
 
             post("/batch") {

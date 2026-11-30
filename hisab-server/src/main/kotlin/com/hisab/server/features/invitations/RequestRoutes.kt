@@ -1,5 +1,7 @@
 package com.hisab.server.features.invitations
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.features.groups.lockGroupForMember
 import com.hisab.server.features.privacy.lockAccount
 import com.hisab.server.features.media.ProfileImages
@@ -52,7 +54,7 @@ private fun HisabRequestDocument.toResponse(): HisabRequestDocument {
 }
 
 fun Route.requestRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/requests") {
             install(PrivacyAccess)
             get {

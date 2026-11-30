@@ -17,16 +17,26 @@ internal fun operation(name: String, value: Any) = Document("$" + name, value)
 internal fun expression(name: String, vararg values: Any) = operation(name, values.toList())
 
 internal fun ledgerAmountGroup(identity: Document, positive: Document): Document {
-    val decimal = operation("toDecimal", operation("toString", "$" + "amount"))
+    // Keep canonical double-to-string rounding, but make malformed legacy rows observable.
+    val text = operation("convert", Document("input", "$" + "amount").append("to", "string")
+        .append("onError", null).append("onNull", null))
+    val decimal = operation("convert", Document("input", text).append("to", "decimal")
+        .append("onError", null).append("onNull", null))
+    val valid = expression("and", operation("isNumber", "$" + "amount"), expression("gt", decimal, 0),
+        expression("lte", decimal, Decimal128(BigDecimal("1000000000"))))
     val signed = expression("cond", positive, decimal, expression("multiply", decimal, -1))
     val precise = expression("eq", decimal,
         expression("divide", operation("trunc", expression("multiply", decimal, 1000)), 1000))
     return operation("group", Document("_id", identity)
+        .append("invalid", operation("sum", expression("cond", valid, 0, 1)))
         .append("exact", operation("sum", expression("cond", precise, signed, 0)))
         .append("legacy", operation("sum", expression("cond", precise, 0, signed))))
 }
 
 internal fun ledgerNetAmount(row: Document): BigDecimal {
+    if ((row["invalid"] as? Number)?.toLong()?.let { it > 0 } == true) {
+        throw RequestFailure(HttpStatusCode.Conflict, "The ledger contains an invalid amount. Its records have been preserved.")
+    }
     fun amount(field: String): BigDecimal = when (val value = row[field]) {
         is Decimal128 -> if (value.isFinite) value.bigDecimalValue() else
             throw RequestFailure(HttpStatusCode.Conflict, "The ledger contains an invalid amount")

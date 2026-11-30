@@ -149,7 +149,7 @@ class NotificationsViewModel @Inject constructor(
         val stamp = accountGeneration
         if (request.id in _uiState.value.pendingActionRequestIds) return
         _uiState.update { it.copy(pendingActionRequestIds = it.pendingActionRequestIds + request.id, error = null) }
-        val job = viewModelScope.launch {
+        val job = viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             try {
                 if (accepted) requestRepository.acceptRequest(request.id) else requestRepository.declineRequest(request.id)
                 if (sessionManager.currentUserId.value == actor && accountGeneration == stamp) _uiState.update {

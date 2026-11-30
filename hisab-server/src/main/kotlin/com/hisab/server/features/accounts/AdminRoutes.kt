@@ -1,5 +1,7 @@
 package com.hisab.server.features.accounts
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.features.media.ProfileImages
 import com.hisab.server.features.realtime.WebSocketManager
@@ -104,7 +106,7 @@ private suspend fun ApplicationCall.allowAdminOperation(operation: String, limit
 }
 
 fun Route.adminRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/admin") {
             install(PrivacyAccess)
             get("/overview") {

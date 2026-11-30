@@ -1,5 +1,7 @@
 package com.hisab.server.features.accounts
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.features.media.ProfileImages
 import com.hisab.server.models.UserDocument
@@ -47,7 +49,7 @@ internal fun UserDocument.toResponse(viewerId: String = id): UserResponse {
 }
 
 fun Route.userRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/users") {
             patch("/me") {
                 val actor = call.authenticatedUserId

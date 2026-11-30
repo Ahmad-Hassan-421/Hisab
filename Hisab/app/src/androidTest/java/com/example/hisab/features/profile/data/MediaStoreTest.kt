@@ -30,6 +30,8 @@ class MediaStoreTest {
         val session = SessionManager().apply { setSession(actor, "user") }
         var allowed = true
         var reads = 0
+        var legacyResolves = 0
+        val legacyName = UUID.randomUUID().toString() + ".png"
         val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().use { output ->
             bitmap.eraseColor(Color.BLUE); bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output); bitmap.recycle(); output.toByteArray()
@@ -43,6 +45,7 @@ class MediaStoreTest {
                 }
                 "mediaAccess" -> MediaAccessResponse(if (allowed && session.currentUserId.value == actor)
                     (arguments!![0] as MediaAccessInput).ids.toSet() else emptySet())
+                "resolveLegacyPicture" -> { legacyResolves++; UploadResponse("/media/$id") }
                 else -> error("Unexpected API call")
             }
         } as HisabApiService
@@ -52,10 +55,14 @@ class MediaStoreTest {
             val first = requireNotNull(store.load(actor, id))
             assertArrayEquals(bytes, first.readBytes())
             assertEquals(1, reads)
+            assertEquals(first, store.loadLegacy(actor, legacyName))
+            assertEquals(1, legacyResolves)
             store.close()
             store = MediaStore(context, api, session)
             withTimeout(5000) { store.revision.first { it > 0 } }
             assertEquals(first, store.load(actor, id))
+            assertEquals(first, store.loadLegacy(actor, legacyName))
+            assertEquals(1, legacyResolves)
             assertEquals(1, reads)
             assertNotEquals(first, store.load(actor, replacement))
             assertEquals(2, reads)
@@ -63,6 +70,7 @@ class MediaStoreTest {
             store.revalidate()
             assertFalse(first.exists())
             assertNull(store.load(actor, id))
+            assertNull(store.loadLegacy(actor, legacyName))
             assertEquals(2, reads)
             allowed = true
             store.revalidate()

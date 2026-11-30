@@ -111,7 +111,7 @@ class AdminViewModel @Inject constructor(
         val authId = session.currentUserId.value ?: return
         if (!current(authId) || state.value.busy) return
         mutableState.update { it.copy(busy = true, failure = null) }
-        work = viewModelScope.launch {
+        work = viewModelScope.launch(com.example.hisab.util.AccountOperation(authId)) {
             try {
                 operation(authId)
             } catch (error: Exception) {

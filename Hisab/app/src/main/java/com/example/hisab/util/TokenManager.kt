@@ -38,6 +38,9 @@ class TokenManager @Inject constructor(@ApplicationContext private val context: 
     }
 
     @Synchronized
+    override fun snapshot(): SavedSession? = super<SessionCredentials>.snapshot()
+
+    @Synchronized
     override fun cachePrivacyVersion(userId: String, version: String?) {
         if (getUserId() == userId) sharedPreferences.edit().putString("privacy_ack_version", version).apply()
     }
@@ -59,8 +62,14 @@ class TokenManager @Inject constructor(@ApplicationContext private val context: 
     }
 
     @Synchronized
-    fun clearIfMatching(token: String): Boolean {
+    override fun clearIfMatching(token: String): Boolean {
         if (getToken() != token) return false
+        clearAll()
+        return true
+    }
+    @Synchronized
+    override fun clearForAccount(accountId: String): Boolean {
+        if (getUserId() != accountId) return false
         clearAll()
         return true
     }

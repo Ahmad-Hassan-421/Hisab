@@ -1,5 +1,7 @@
 package com.hisab.server.features.privacy
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider as DB
 import com.hisab.server.features.accounts.allowAttempt
 import com.hisab.server.features.accounts.toResponse
@@ -27,7 +29,9 @@ import com.hisab.server.features.realtime.WebSocketManager
 @Serializable internal data class ArchiveCard(val id: String, val name: String, val deletedAt: Long,
     val expiresAt: Long?, val recoveredAt: Long?, val recordCount: Long, val memberCount: Long, val status: String, val pictureUrl: String = "")
 @Serializable internal data class RecoveryReceipt(val id: String, val name: String, val status: String, val dueAt: Long)
-@Serializable private data class DeleteAccountInput(val accountId: String, val password: String)
+@Serializable private data class DeleteAccountInput(val accountId: String, val password: String, val clientProof: String? = null)
+@Serializable private data class DeletionStatusInput(val proof: String)
+@Serializable private data class DeletionStatus(val complete: Boolean)
 @Serializable internal data class HistoricalMember(val id: String, val name: String, val profilePicUrl: String)
 @Serializable private data class RecoveredEntry(val id: String, val groupId: String, val debtorId: String, val creditorId: String,
     val amount: Double, val description: String, val timestamp: Long, val type: String, val debtorName: String, val creditorName: String)
@@ -42,7 +46,15 @@ private val PrivateDataResponses = createRouteScopedPlugin("PrivateDataResponses
 }
 
 fun Route.archiveRoutes() {
-    authenticate("auth-jwt") {
+    route("/account/data/deletion-status") {
+        install(PrivateDataResponses)
+        post {
+            val digest = deletionProofDigest(call.receive<DeletionStatusInput>().proof)
+            call.respond(DeletionStatus(DB.deletionReceipts.findOne(and(eq("_id", digest),
+                gt("expiresAt", Date()))) != null))
+        }
+    }
+    accountAuthenticated() {
         route("/account/data") {
             // Account rights remain available even when an updated policy has not been accepted.
             install(PrivateDataResponses)
@@ -56,7 +68,7 @@ fun Route.archiveRoutes() {
                 val actor = call.authenticatedUserId
                 if (!allowAttempt("permanent-account-deletion", actor, 5)) throw RequestFailure(HttpStatusCode.TooManyRequests, "Try again later")
                 val input = call.receive<DeleteAccountInput>()
-                permanentlyDeleteAccount(actor, input.password, input.accountId)
+                permanentlyDeleteAccount(actor, input.password, input.accountId, input.clientProof)
                 withTimeoutOrNull(500) { WebSocketManager.closeOlderSessions(actor, Long.MAX_VALUE) }
                 call.respond(HttpStatusCode.NoContent)
             }

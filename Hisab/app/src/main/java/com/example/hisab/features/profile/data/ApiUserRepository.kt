@@ -26,7 +26,8 @@ class ApiUserRepository @Inject constructor(
     private val api: HisabApiService,
     private val userDao: UserDao,
     @ApplicationContext private val context: Context,
-    private val failures: FailureReporter
+    private val failures: FailureReporter,
+    private val credentials: com.example.hisab.util.SessionCredentials
 ) : UserRepository {
 
     override fun getCurrentUser(userId: String): Flow<User?> = userDao.getUser(userId)
@@ -65,7 +66,7 @@ class ApiUserRepository @Inject constructor(
         updateUser(user)
     }
 
-    override suspend fun updateUser(user: User) {
+    override suspend fun updateUser(user: User) = com.example.hisab.util.withSessionSnapshot(credentials) {
         val userWithRole = preserveRole(user).copy(updatedAt = System.currentTimeMillis())
         api.updateUser(user.id, UpdateUserRequest(userWithRole.name, userWithRole.profilePicUrl, userWithRole.themePreference))
         userDao.insert(userWithRole)
@@ -75,7 +76,7 @@ class ApiUserRepository @Inject constructor(
         userDao.delete(userId)
     }
 
-    override suspend fun uploadProfilePicture(uri: Uri): String = withContext(Dispatchers.IO) {
+    override suspend fun uploadProfilePicture(uri: Uri): String = com.example.hisab.util.withSessionSnapshot(credentials) { withContext(Dispatchers.IO) {
         val file = File.createTempFile("profile-", ".jpg", context.cacheDir)
         try {
             val input = checkNotNull(context.contentResolver.openInputStream(uri)) { "Could not open selected image" }
@@ -98,10 +99,12 @@ class ApiUserRepository @Inject constructor(
         } finally {
             file.delete()
         }
-    }
+    } }
 
-    override suspend fun removeProfilePicture() = api.removeProfilePicture().url
-    override suspend fun updateProfileFields(userId: String, name: String?, theme: String?) {
+    override suspend fun removeProfilePicture() = com.example.hisab.util.withSessionSnapshot(credentials) {
+        api.removeProfilePicture().url
+    }
+    override suspend fun updateProfileFields(userId: String, name: String?, theme: String?) = com.example.hisab.util.withSessionSnapshot(credentials) {
         val dto = api.patchProfile(PatchUserRequest(name, theme))
         check(dto.id == userId)
         userDao.insert(User(dto.id, dto.name, dto.email, dto.profilePicUrl.orEmpty(), dto.themePreference ?: "system",

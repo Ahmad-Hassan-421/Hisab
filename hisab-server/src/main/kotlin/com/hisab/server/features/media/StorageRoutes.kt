@@ -1,5 +1,7 @@
 package com.hisab.server.features.media
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider as DB
 import com.hisab.server.features.accounts.allowAttempt
 import com.hisab.server.features.groups.lockGroupForMember
@@ -66,9 +68,20 @@ private suspend fun savePicture(actor: String, groupId: String?, image: ByteArra
     return path
 }
 
-@Suppress("UNUSED_PARAMETER")
 fun Route.storageRoutes(uploadDirectory: File) {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
+        get("/media/legacy/{name}") {
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respond(UploadResponse(legacyMediaPath(call.authenticatedUserId, call.parameters["name"].orEmpty(), uploadDirectory)))
+        }
+        get("/static/uploads/{name}") {
+            val path = legacyMediaPath(call.authenticatedUserId, call.parameters["name"].orEmpty(), uploadDirectory)
+            val asset = DB.mediaAssets.findOne(eq("_id", mediaId(path)))
+                ?: throw RequestFailure(HttpStatusCode.NotFound, "Picture unavailable")
+            call.response.header(HttpHeaders.CacheControl, "private, max-age=0, must-revalidate")
+            call.response.header(HttpHeaders.Vary, "Authorization")
+            call.respondBytes(asset.get("bytes", Binary::class.java).data, ContentType.Image.JPEG)
+        }
         get("/media/{id}") {
             val id = call.parameters["id"].orEmpty()
             if (!mediaIdPattern.matches(id) || id !in allowedMedia(call.authenticatedUserId, listOf(id))) {

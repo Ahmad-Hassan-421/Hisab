@@ -9,6 +9,11 @@ import org.junit.Test
 import java.math.BigDecimal
 
 class LedgerAmountsTest {
+    @org.junit.Test fun membershipFingerprintMatchesTheBackendContract() {
+        org.junit.Assert.assertEquals("0473ef2dc0d324ab659d3580c1134e9d812035905c4781fdd6d529b0c6860e13",
+            LedgerAmounts.membershipHash(listOf("b", "a", "b")))
+    }
+
     @Test
     fun settlesDecimalAmountsExactly() {
         val entries = listOf(

@@ -11,6 +11,10 @@ internal object LedgerAmounts {
 
     data class SplitShare(val debtorId: String, val amount: Double)
 
+    fun membershipHash(members: List<String>): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(com.google.gson.Gson().toJson(members.distinct().sorted()).toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
     fun isValid(amount: Double): Boolean =
         amount.isFinite() && isValidDecimal(BigDecimal.valueOf(amount))
 

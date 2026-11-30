@@ -41,7 +41,6 @@ fun Application.configureRouting(uploadDirectory: File) {
         webSocketRoutes()
         releaseRoutes()
         
-        staticFiles("/static/uploads", uploadDirectory)
         staticResources("/static", "static")
     }
 }

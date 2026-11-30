@@ -1,7 +1,7 @@
 {
-  "version": "2026-11-27",
-  "acknowledgmentVersion": "2026-11-27",
-  "effectiveDate": "27 November 2026",
+  "version": "2026-11-28",
+  "acknowledgmentVersion": "2026-11-28",
+  "effectiveDate": "28 November 2026",
   "sections": [
     {
       "title": "About Hisab",
@@ -13,15 +13,15 @@
     },
     {
       "title": "Profile and shared Hisab pictures",
-      "body": "When you choose and save a profile picture, Hisab crops and compresses it and uploads it to MongoDB Atlas. Members of your shared Hisabs and recipients of your pending invitations can view it. Existing pictures saved only on a phone are uploaded only when you choose to sync or replace them. Any active member can change or remove a shared Hisab picture. Private historical copies can retain the pictures captured when a Hisab was deleted; recovered copies keep those references independently until deleted. Permanent account deletion removes your personal profile images. Shared group pictures belong to the shared ledger and can remain for other members."
+      "body": "When you choose and save a profile picture, Hisab crops and compresses it and uploads it to MongoDB Atlas. Members of your shared Hisabs and recipients of your pending invitations can view it. Existing pictures saved only on a phone are uploaded only when you choose to sync or replace them. Any active member can change or remove a shared Hisab picture. Private historical copies can retain the pictures captured when a Hisab was deleted; recovered copies keep those references independently until deleted. Permanent account deletion removes your personal profile images. Shared group pictures belong to the shared ledger and can remain for other members. Older server uploads with recorded ownership can be converted to protected MongoDB versions when accessed by an authorized viewer."
     },
     {
       "title": "Shared ledgers and invitations",
-      "body": "Hisab stores group names, membership and invitation records, and the amounts, descriptions, dates and people involved in ledger entries. Current group members can see the shared ledger, including entries that involve former members. Invitations identify the group and sender to the recipient. Your Hisab ID lets other users find your display name and invite you. Keep passwords, bank details and other unrelated private information out of descriptions and group names."
+      "body": "Hisab stores group names, membership and invitation records, and the amounts, descriptions, dates and people involved in ledger entries. Current group members can see the shared ledger, including entries that involve former members. Invitations identify the group and sender to the recipient. Your Hisab ID lets other users find your display name and invite you. Keep passwords, bank details and other unrelated private information out of descriptions and group names. To prevent repeated financial submissions, Hisab retains operation identifiers, record counts and request digests until the submitting account or active ledger is removed."
     },
     {
       "title": "Notifications",
-      "body": "If you enable alerts on a device, Hisab uses Google Firebase Cloud Messaging to deliver debt, payment, invitation, recovery and official release notifications. Firebase processes an app installation identifier, messaging token and device/app information needed for delivery. Hisab stores your account's category and preview preferences, device registration, app version and delivery state. Financial previews are off by default; enabling them can include shared ledger details in the message payload. Lock-screen previews remain private. Queued events and delivery records expire after seven days, and inactive device registrations expire after 45 days without refresh. Signing out suppresses prior-account messages immediately and queues device revocation if offline. Notification delivery depends on network and Android background controls."
+      "body": "If you enable alerts on a device, Hisab uses Google Firebase Cloud Messaging to deliver debt, payment, invitation, recovery and official release notifications. Firebase processes an app installation identifier, messaging token and device/app information needed for delivery. Hisab stores your account's category and preview preferences, device registration, app version and delivery state. Financial previews are off by default; enabling them can include shared ledger details in the message payload. Lock-screen previews remain private. Queued events and delivery records expire after seven days, and inactive device registrations expire after 45 days without refresh. Signing out suppresses prior-account messages immediately and queues device revocation if offline. Notification delivery depends on network and Android background controls. Device notification identifiers are stored without message contents and expire with their payloads; expired identifiers are removed when notification storage is next used."
     },
     {
       "title": "Storage and service providers",

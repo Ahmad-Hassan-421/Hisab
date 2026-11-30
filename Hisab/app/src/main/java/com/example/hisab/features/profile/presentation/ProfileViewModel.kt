@@ -124,16 +124,18 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun toggleTheme(isDark: Boolean) {
-        viewModelScope.launch {
+        val userId = sessionManager.currentUserId.value ?: return
+        viewModelScope.launch(com.example.hisab.util.AccountOperation(userId)) {
             val mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT
-            val userId = sessionManager.currentUserId.value ?: return@launch
             try {
                 themePreferencesManager.setThemeMode(mode)
                 userRepository.updateProfileFields(userId, theme = mode.name.lowercase())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = "Theme changed on this device. Profile sync failed.") }
+                if (sessionManager.currentUserId.value == userId) {
+                    _uiState.update { it.copy(error = "Theme changed on this device. Profile sync failed.") }
+                }
             }
         }
     }
@@ -148,7 +150,7 @@ class ProfileViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(com.example.hisab.util.AccountOperation(userId)) {
             _uiState.update { it.copy(isSaving = true, error = null, successMessage = null) }
             try {
                 val user = userRepository.fetchRemoteUser(userId, allowCached = false)
@@ -192,7 +194,7 @@ class ProfileViewModel @Inject constructor(
         if (_uiState.value.isUploading || _uiState.value.isSaving) return
 
         _uiState.update { it.copy(isUploading = true, error = null, successMessage = null) }
-        photoWrite = viewModelScope.launch {
+        photoWrite = viewModelScope.launch(com.example.hisab.util.AccountOperation(accountId)) {
             var confirmed = false
             try {
                 val path = change()

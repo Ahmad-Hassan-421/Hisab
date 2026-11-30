@@ -14,9 +14,24 @@ import io.ktor.server.auth.jwt.*
 import io.ktor.http.HttpStatusCode
 import org.litote.kmongo.eq
 import io.ktor.util.AttributeKey
+import io.ktor.server.routing.Route
 
 private val AccountRole = AttributeKey<String>("HisabAccountRole")
 private val PrivacyAcknowledged = AttributeKey<Boolean>("HisabPrivacyAcknowledged")
+
+internal val RequestAccountOwnership = createRouteScopedPlugin("RequestAccountOwnership") {
+    on(AuthenticationChecked) { call ->
+        val owner = call.request.headers["X-Hisab-Account"]
+        if (owner != null && call.principal<JWTPrincipal>() != null && owner != call.authenticatedUserId) {
+            throw RequestFailure(HttpStatusCode.Conflict, "The active account changed")
+        }
+    }
+}
+
+/** Check request ownership after route authentication, including routes outside the privacy gate. */
+internal fun Route.accountAuthenticated(provider: String = "auth-jwt", build: Route.() -> Unit) {
+    authenticate(provider) { install(RequestAccountOwnership); build() }
+}
 
 internal val PrivacyAccess = createRouteScopedPlugin("HisabPrivacyAccess") {
     on(AuthenticationChecked) { call ->

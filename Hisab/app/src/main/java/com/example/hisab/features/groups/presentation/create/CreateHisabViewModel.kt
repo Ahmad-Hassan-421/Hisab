@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,6 +30,13 @@ class CreateHisabViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(CreateHisabUiState())
     val uiState: StateFlow<CreateHisabUiState> = _uiState.asStateFlow()
+    private var creation: kotlinx.coroutines.Job? = null
+    private var owner = sessionManager.currentUserId.value
+    init { viewModelScope.launch {
+        sessionManager.currentUserId.collect { actor ->
+            if (actor != owner) { owner = actor; creation?.cancel(); _uiState.value = CreateHisabUiState() }
+        }
+    } }
 
     fun onHisabNameChange(name: String) {
         _uiState.update { it.copy(hisabName = name, error = null) }
@@ -50,9 +58,10 @@ class CreateHisabViewModel @Inject constructor(
 
         _uiState.update { it.copy(isLoading = true, error = null, successGroupId = null) }
 
-        viewModelScope.launch {
+        creation = viewModelScope.launch(com.example.hisab.util.AccountOperation(userId)) {
             try {
                 val group = groupRepository.createGroup(state.hisabName, listOf(userId))
+                if (sessionManager.currentUserId.value != userId) return@launch
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -60,7 +69,9 @@ class CreateHisabViewModel @Inject constructor(
                         hisabName = ""
                     )
                 }
-            } catch (e: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (e: Exception) {
+                if (sessionManager.currentUserId.value != userId) return@launch
                 val failure = failures.report("Create Hisab", e)
                 _uiState.update {
                     it.copy(

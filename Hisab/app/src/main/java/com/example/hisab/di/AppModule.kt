@@ -72,10 +72,10 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+    fun provideRetrofit(okHttpClient: OkHttpClient, credentials: com.example.hisab.util.SessionCredentials): Retrofit {
         return Retrofit.Builder()
             .baseUrl(Constants.API_BASE_URL)
-            .client(okHttpClient)
+            .callFactory(com.example.hisab.data.remote.SessionBoundCallFactory(okHttpClient, credentials))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }

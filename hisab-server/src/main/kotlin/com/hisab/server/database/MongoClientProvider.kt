@@ -37,6 +37,8 @@ object MongoClientProvider {
     val groups: CoroutineCollection<HisabGroupDocument> = database.getCollection()
     val groupDirectory: CoroutineCollection<Document> = database.getCollection("hisabGroupDocument")
     val entryDirectory: CoroutineCollection<Document> = database.getCollection("hisabEntryDocument")
+    val ledgerCommands: CoroutineCollection<Document> = database.getCollection("ledger_command_receipts")
+    val deletionReceipts: CoroutineCollection<Document> = database.getCollection("anonymous_deletion_receipts")
     val requestDirectory: CoroutineCollection<Document> = database.getCollection("hisabRequestDocument")
     val requests: CoroutineCollection<HisabRequestDocument> = database.getCollection()
     val inviteMessages: CoroutineCollection<InviteMessageDocument> = database.getCollection("invite_message_document")
@@ -103,6 +105,7 @@ object MongoClientProvider {
         requests.ensureIndex(Indexes.ascending("groupId", "senderId", "receiverId", "status"))
         inviteMessages.ensureIndex(Indexes.ascending("key"), IndexOptions().unique(true))
         recoveryLimits.ensureIndex(Indexes.ascending("expiresAt"), IndexOptions().expireAfter(0, TimeUnit.SECONDS))
+        deletionReceipts.ensureIndex(Indexes.ascending("expiresAt"), IndexOptions().expireAfter(0, TimeUnit.SECONDS))
         for (collection in listOf(archives, archiveRecords, recoveryJobs)) {
             collection.ensureIndex(Indexes.ascending("expiresAt"), IndexOptions().expireAfter(0, TimeUnit.SECONDS))
         }
@@ -118,6 +121,13 @@ object MongoClientProvider {
         recoveryJobs.ensureIndex(Indexes.ascending("status", "dueAt"))
         personalFiles.ensureIndex(Indexes.ascending("ownerId"))
         devices.ensureIndex(Indexes.ascending("ownerId", "enabled"))
+        ledgerCommands.ensureIndex(Indexes.ascending("ownerId"))
+        ledgerCommands.ensureIndex(Indexes.ascending("groupId"))
+        personalFiles.ensureIndex(Indexes.ascending("fileName"))
+        mediaAssets.ensureIndex(Indexes.ascending("legacyKey"), IndexOptions().unique(true)
+            .partialFilterExpression(Filters.type("legacyKey", org.bson.BsonType.STRING)))
+        archiveRecords.ensureIndex(Indexes.ascending("kind", "originalId", "profilePicUrl"))
+        recoveredRecords.ensureIndex(Indexes.ascending("kind", "originalId", "profilePicUrl"))
         devices.ensureIndex(Indexes.ascending("enabled", "ownerId", "versionCode"))
         devices.ensureIndex(Indexes.ascending("tokenDigest"), IndexOptions().unique(true).partialFilterExpression(Filters.type("tokenDigest", org.bson.BsonType.STRING)))
         for (collection in listOf(devices, notificationOutbox, notificationDeliveries)) {

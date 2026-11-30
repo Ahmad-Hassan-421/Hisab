@@ -67,6 +67,9 @@ jobs:
             ${{ runner.temp }}/hisab-backend/*.log
             ${{ runner.temp }}/hisab-backend/api-regression.txt
             ${{ runner.temp }}/hisab-backend/pagination-regression.txt
+            ${{ runner.temp }}/hisab-backend/integrity-regression.txt
+            ${{ runner.temp }}/hisab-backend/split-regression.txt
+            ${{ runner.temp }}/hisab-backend/legacy-media-regression.txt
             ${{ runner.temp }}/hisab-backend/archive-regression.txt
             ${{ runner.temp }}/hisab-backend/media-regression.txt
             ${{ runner.temp }}/hisab-backend/notification-delivery.txt

@@ -40,6 +40,7 @@ fun Application.module() {
     }
 
     configureErrors()
+    configureRequestLimits()
     configureCORS()
     configureSerialization()
     configureSockets()

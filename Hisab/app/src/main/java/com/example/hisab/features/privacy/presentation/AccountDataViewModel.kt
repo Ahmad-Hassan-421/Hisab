@@ -124,7 +124,8 @@ class AccountDataViewModel @Inject constructor(
             source.deleteAccount(DeleteAccountInput(accountId, password))
             // Once the server confirms deletion, never retain a usable session if local cleanup fails.
             withContext(NonCancellable) {
-                try { cleanup.erase(accountId); onDeleted() } finally { if (session.currentUserId.value == accountId) session.expire() }
+                try { cleanup.erase(accountId); if (session.currentUserId.value == accountId) onDeleted() }
+                finally { if (session.currentUserId.value == accountId) session.expire() }
             }
         }
     }
@@ -134,7 +135,7 @@ class AccountDataViewModel @Inject constructor(
         load?.cancel()
         val stamp = generation
         mutable.update { it.copy(busy = true, message = null, failure = null, loading = false, loadingMore = false) }
-        action = viewModelScope.launch {
+        action = viewModelScope.launch(AccountOperation(actor)) {
             try { block(actor, stamp) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { if (current(actor, stamp)) mutable.update {

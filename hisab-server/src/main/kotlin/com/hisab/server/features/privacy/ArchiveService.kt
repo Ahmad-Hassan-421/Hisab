@@ -80,6 +80,7 @@ internal suspend fun archiveGroup(actor: String, groupId: String) {
         snapshotMediaReference(session, id, actor, group.pictureUrl, expires)
         if (group.members.size == 1) {
             DB.entries.deleteMany(session, eq("groupId", groupId))
+            DB.ledgerCommands.deleteMany(session, eq("groupId", groupId))
             DB.requests.deleteMany(session, eq("groupId", groupId))
             DB.groups.deleteOne(session, eq("_id", groupId))
             setMediaReference(session, "group", groupId, "")

@@ -1,5 +1,7 @@
 package com.hisab.server.features.accounts
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.models.UserDocument
 import com.hisab.server.plugins.authenticatedUserId
@@ -60,7 +62,7 @@ fun Route.privacyRoutes() {
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respond(currentPrivacyPolicy)
     }
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/account/privacy") {
             get("/status") {
                 call.response.header(HttpHeaders.CacheControl, "no-store")

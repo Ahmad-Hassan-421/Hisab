@@ -39,6 +39,15 @@ internal suspend fun allowedMedia(actor: String, ids: List<String>): Set<String>
     val accessibleGroups = if (groups.isEmpty()) emptySet() else DB.groupDirectory.find(and(`in`("_id", groups), eq("members", actor)))
         .projection(Document("_id", 1)).limit(ids.size).toList().map { it.getString("_id") }.toSet()
     val profiles = refs.filter { it.getString("kind") == "profile" }.map { it.getString("subjectId") }.toSet()
+    val visibleProfiles = visibleProfileOwners(actor, profiles)
+    return refs.filter { when (it.getString("kind")) {
+        "profile" -> it.getString("subjectId") in visibleProfiles
+        "group" -> it.getString("subjectId") in accessibleGroups
+        else -> false
+    } }.map { it.getString("assetId") }.toSet() + privateVersions
+}
+
+internal suspend fun visibleProfileOwners(actor: String, profiles: Set<String>): Set<String> {
     val visibleProfiles = mutableSetOf(actor)
     if (profiles.isNotEmpty()) {
         // Project only requested identities, not every member of every shared group.
@@ -51,9 +60,5 @@ internal suspend fun allowedMedia(actor: String, ids: List<String>): Set<String>
             .projection(Document("senderId", 1)).maxTime(3, java.util.concurrent.TimeUnit.SECONDS)
             .toFlow().collect { visibleProfiles.add(it.getString("senderId")) }
     }
-    return refs.filter { when (it.getString("kind")) {
-        "profile" -> it.getString("subjectId") in visibleProfiles
-        "group" -> it.getString("subjectId") in accessibleGroups
-        else -> false
-    } }.map { it.getString("assetId") }.toSet() + privateVersions
+    return visibleProfiles
 }

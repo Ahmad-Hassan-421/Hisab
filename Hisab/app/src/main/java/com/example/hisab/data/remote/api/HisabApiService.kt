@@ -32,6 +32,8 @@ interface HisabApiService {
     @Streaming
     @GET("media/{id}")
     suspend fun downloadMedia(@Path("id") id: String): okhttp3.ResponseBody
+    @GET("media/legacy/{name}")
+    suspend fun resolveLegacyPicture(@Path("name") name: String): UploadResponse
     @POST("media/access")
     suspend fun mediaAccess(@Body input: MediaAccessInput): MediaAccessResponse
     @GET("groups/{id}/pictures")
@@ -63,6 +65,9 @@ interface HisabApiService {
     suspend fun getDeletableAccounts(): List<UserDto>
     @POST("account/data/delete-account")
     suspend fun permanentlyDeleteAccount(@Body input: DeleteAccountInput)
+
+    @POST("account/data/deletion-status")
+    suspend fun accountDeletionStatus(@Body input: com.example.hisab.features.privacy.data.DeletionStatusInput): com.example.hisab.features.privacy.data.DeletionStatus
     @GET("v2/groups/page")
     suspend fun getGroupsPage(@Query("cursor") cursor: String? = null): CursorPage<HisabGroupDto>
 
@@ -171,6 +176,12 @@ interface HisabApiService {
 
     @POST("entries/batch")
     suspend fun createBatchEntries(@Body req: CreateBatchEntryRequest): List<HisabEntryDto>
+
+    @POST("entries/split")
+    suspend fun splitExpense(@Body req: SplitExpenseRequest, @Header("X-Hisab-Account") actor: String): SplitExpenseResponse
+
+    @POST("entries/repayments")
+    suspend fun recordRepayments(@Body req: RepaymentCommand, @Header("X-Hisab-Account") actor: String): SplitExpenseResponse
 
     @Multipart
     @POST("upload/profile-pic")

@@ -1,5 +1,7 @@
 package com.hisab.server.features.realtime
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.features.accounts.hisabSessionVersion
 import com.hisab.server.plugins.PrivacyAccess
 import io.ktor.server.application.*
@@ -11,7 +13,7 @@ import io.ktor.websocket.*
 import kotlinx.coroutines.channels.consumeEach
 
 fun Route.webSocketRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/ws") {
             install(PrivacyAccess)
             webSocket {

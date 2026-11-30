@@ -12,6 +12,10 @@ interface HisabRepository {
     fun getEntriesForGroup(groupId: String): Flow<List<HisabEntry>>
     suspend fun createHisabEntry(entry: HisabEntry)
     suspend fun createBatchEntries(entries: List<HisabEntry>)
+    suspend fun splitExpense(groupId: String, amount: Double, description: String, operationId: String,
+        membershipHash: String, actorId: String) { throw UnsupportedOperationException("Split expenses require the current backend") }
+    suspend fun recordRepayments(groupId: String, creditorId: String, amounts: Map<String, Double>, description: String,
+        operationId: String, actorId: String) { throw UnsupportedOperationException("Repayments require the current backend") }
     suspend fun syncGroupEntries(groupId: String)
     suspend fun clearGroupEntries(groupId: String)
     suspend fun getOverview(groupId: String): LedgerOverview? = null

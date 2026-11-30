@@ -1,5 +1,7 @@
 package com.hisab.server.features.notifications
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider as DB
 import com.hisab.server.features.privacy.lockAccount
 import com.hisab.server.plugins.*
@@ -52,7 +54,7 @@ fun Route.notificationRoutes() {
             lte("bindingRevision", input.bindingRevision)))
         call.respond(HttpStatusCode.NoContent)
     }
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/notifications") {
             install(PrivacyAccess)
             get("/preferences") {

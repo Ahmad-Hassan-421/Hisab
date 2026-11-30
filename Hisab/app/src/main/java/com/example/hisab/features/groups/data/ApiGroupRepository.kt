@@ -10,11 +10,14 @@ import javax.inject.Singleton
 @Singleton
 class ApiGroupRepository @Inject constructor(
     private val api: HisabApiService,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val credentials: com.example.hisab.util.SessionCredentials,
+    private val media: com.example.hisab.features.profile.data.MediaStore
 ) : GroupRepository {
+    override suspend fun onAccessRevoked(groupId: String) { media.revalidate() }
     override suspend fun pictures(groupId: String, members: List<String>) = api.groupPictures(groupId, members.joinToString(","))
-    override suspend fun setPicture(groupId: String, uri: android.net.Uri?): String = if (uri == null) api.removeGroupPicture(groupId).url
-        else com.example.hisab.features.profile.data.uploadCroppedImage(context, uri) { api.uploadGroupPicture(groupId, it).url }
+    override suspend fun setPicture(groupId: String, uri: android.net.Uri?): String = com.example.hisab.util.withSessionSnapshot(credentials) { if (uri == null) api.removeGroupPicture(groupId).url
+        else com.example.hisab.features.profile.data.uploadCroppedImage(context, uri) { api.uploadGroupPicture(groupId, it).url } }
     override suspend fun getSummary(): com.example.hisab.features.groups.domain.DashboardSummary {
         val value = api.getDashboardSummary()
         val debt = value.totalDebt.toBigDecimalOrNull()
@@ -34,15 +37,15 @@ class ApiGroupRepository @Inject constructor(
 
     override suspend fun getGroup(userId: String, groupId: String): HisabGroup = api.getGroup(groupId).toDomain()
 
-    override suspend fun createGroup(name: String, members: List<String>): HisabGroup {
-        return api.createGroup(CreateGroupRequest(name, members)).toDomain()
+    override suspend fun createGroup(name: String, members: List<String>): HisabGroup = com.example.hisab.util.withSessionSnapshot(credentials) {
+        api.createGroup(CreateGroupRequest(name, members)).toDomain()
     }
 
-    override suspend fun deleteGroup(groupId: String) {
+    override suspend fun deleteGroup(groupId: String) = com.example.hisab.util.withSessionSnapshot(credentials) {
         api.deleteGroup(groupId)
     }
 
-    override suspend fun leaveGroup(groupId: String) {
+    override suspend fun leaveGroup(groupId: String) = com.example.hisab.util.withSessionSnapshot(credentials) {
         api.leaveGroup(groupId)
     }
 

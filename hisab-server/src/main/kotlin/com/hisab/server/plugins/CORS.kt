@@ -25,6 +25,7 @@ fun Application.configureCORS() {
         allowMethod(HttpMethod.Patch)
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
+        allowHeader("X-Hisab-Account")
         origins.forEach { origin -> allowHost(origin.rawAuthority, schemes = listOf(origin.scheme)) }
     }
 }

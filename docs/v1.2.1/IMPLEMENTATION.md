@@ -18,9 +18,9 @@ Work proceeds on `codex/hisab-v1.2.1`. Do not publish the stable tag or apply pr
 | 7 | Home and Hisab detail presentation | Complete |
 | 8 | Shared/member pictures, durable storage and account-aware image caching | Complete |
 | 9 | Multi-device push registration, durable event delivery, preferences and deep links | Complete |
-| 10 | Shared automatic/manual/push update flow and release metadata | In progress |
-| 11 | Security, safe migrations and cross-feature consistency audit | Pending |
-| 12 | Functional, scalability, upgrade and device verification | Pending |
+| 10 | Shared automatic/manual/push update flow and release metadata | Complete |
+| 11 | Security, safe migrations and cross-feature consistency audit | Complete |
+| 12 | Functional, scalability, upgrade and device verification | In progress |
 | 13 | Signed stable 1.2.1 release, backend rollout, metadata and notification verification | Pending |
 
 ## Audit findings and implementation constraints
@@ -153,4 +153,16 @@ Physical C51 checks passed optional/required modal presentation and actions, cor
 
 The real Android unknown-source permission and installer confirmation were reached. During the screen checks the QA fixture was installed twice despite the intended cancellation, and its account session and shared ledger remained available. This verifies a QA upgrade, not the final original-production-APK upgrade gate. Restored only the debuggable QA application to normal version 1.2.1/code 4 with its data preserved, removed temporary update files/state, restored its installation-source permission to off and returned its USB mapping to the disposable backend. The installed production app was untouched. Corrected an HTTP/1.0 connection-handling problem in the ignored local fixture by serving HTTP/1.1; this required no production backend change. The fixture proxy is stopped and no test release was published.
 
-The final fixture-enabled cancellation/retry assertion and this evidence record are ready for a verification commit. Phase 10 remains open until that commit's GitHub checks pass. Production rollout and the final compatible production-package upgrade remain phases 12/13 gates.
+Final verification commit e4d3797 passed all three GitHub jobs (backend run 46118572851 and Android run 46118572853), including the updated fixture-enabled test source. Phase 10 is complete. Production rollout and the final compatible production-package upgrade remain phases 12/13 gates.
+
+## Phase 11 audit and verification
+
+Reproduced an invalid stored amount returning a successful overview. Added explicit validity counts to MongoDB reductions and fail-closed balance/settlement guards. All corrupt-value HTTP checks passed (null/missing/text/numeric text/object/non-finite/negative/zero/out-of-range), and valid legacy fractions retain HALF_UP behavior. Added the regression to CI.
+
+Moved group expense splits and bulk repayments to compact authoritative server commands (`/entries/split` and `/entries/repayments`). Membership fingerprints reject stale membership; operation receipts prevent repeated financial writes. Writes are bounded to 500 entries within one transaction, preserving full atomicity. A real 1,002-member test passed exact allocation (including the payer's absorbed share), replay, changed-membership rejection, late collision rollback and receipt deletion with the account, plus 1,001 repayments with authoritative remaining balances and rollback on late overpayment. Receipts retain identifiers, counts and request digests, and are deleted with their account or final active ledger. Updated the shared privacy notice to 28 November 2026.
+
+Added complete JSON/multipart body limits, streaming limits for chunked bodies, and concurrency budgets that leave GET/HEAD health checks independent. Added originating-session request snapshots (`withSessionSnapshot`, `AccountOperation`, `SessionBoundCallFactory`) across IO/cache locks/HTTP queues, repositories (`ApiHisabRepository`, `ApiGroupRepository`, `ApiRequestRepository`, `ApiUserRepository`), ViewModels (`GroupDetailViewModel`, `CreateHisabViewModel`, `DashboardViewModel`, `NotificationsViewModel`, `AdminViewModel`, `ProfileViewModel`, `AccountDataViewModel`), old-response protection, and server-side owner-header verification (`RequestAccountOwnership`) compatible with older clients. Transactional group leaving (`POST /groups/{id}/leave`) now locks the account and removes stale pending invitations for the departing member.
+
+Added single-flight release lookup caching (`ReleaseLookupCache`) to avoid one GitHub provider request per app opening, private ownership-checked migration for legacy `/static/uploads/` images (`LegacyMedia`, `/media/legacy/{name}`, `MediaStore.loadLegacy`), SQLite-backed notification deduplication (`DeliveredEventStore`), and resilient client-side account-deletion proof reconciliation (`PendingAccountDeletion`, `/account/data/deletion-status`).
+
+Local verification passed all 40 backend unit tests, 4 `notificationIntegrationTest` cases against disposable MongoDB, 66 Android unit tests, Android lint, debug/release/androidTest APK builds, APK signature/identity verification, and all 8 backend MongoDB integration suites (`check_api.py --extended`: 97 passed, `check_pagination.py`, `check_integrity.py`, `check_splits.py`, `check_legacy_media.py`, `check_notifications.py`, `check_media.py` including server restart, and `check_archives.py`). Live probe of `https://hisab-onlo.onrender.com/health` returned HTTP 503 (`x-render-routing: suspend`), confirming the hosted Render service is currently suspended at the platform level rather than failing an application health check. Phase 11 is ready for GitHub CI verification before proceeding with Phase 12.

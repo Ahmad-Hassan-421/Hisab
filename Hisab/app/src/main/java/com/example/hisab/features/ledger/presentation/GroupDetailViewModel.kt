@@ -107,6 +107,9 @@ class GroupDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(GroupDetailUiState())
     val uiState: StateFlow<GroupDetailUiState> = _uiState.asStateFlow()
     private var ledgerObservation: Job? = null
+    private var ledgerMutation: Job? = null
+    private var invitationMutation: Job? = null
+    private var leaveMutation: Job? = null
     private var memberJob: Job? = null
     private var historyJob: Job? = null
     private var suggestionJob: Job? = null
@@ -123,6 +126,7 @@ class GroupDetailViewModel @Inject constructor(
         viewModelScope.launch {
             sessionManager.currentUserId.collectLatest { userId ->
                 ledgerObservation?.cancel()
+                ledgerMutation?.cancel(); invitationMutation?.cancel(); leaveMutation?.cancel()
                 memberJob?.cancel()
                 suggestionJob?.cancel()
                 pictureJob?.cancel()
@@ -153,12 +157,17 @@ class GroupDetailViewModel @Inject constructor(
                 if (remoteOverview != null) {
                     val page = hisabRepository.getMembersPage(groupId)
                     if (sessionManager.currentUserId.value != uid) return@launch
+                    val oldRevision = overview?.revision
                     overview = remoteOverview
                     val self = remoteOverview.self.let { dto -> User(dto.id, dto.name, dto.email,
                         dto.profilePicUrl.orEmpty(), dto.themePreference ?: "system", dto.role ?: "user",
                         dto.uniqueId.orEmpty(), dto.createdAt ?: 0, dto.updatedAt ?: 0) }
                     applyOverview(remoteOverview, (listOf(self) + page.items).distinctBy { it.id }, refreshed = true)
-                    notificationEntryId?.let { entryId ->
+                    if (oldRevision != null && oldRevision != remoteOverview.revision && _uiState.value.historyOpen) {
+                        val history = _uiState.value
+                        loadHistory(history.historyOtherUserId, history.historyKind, reset = true)
+                    }
+                    (notificationEntryId ?: _uiState.value.notificationEntry?.id)?.let { entryId ->
                         handledNotificationEntry = entryId
                         notificationEntryId = null
                         try {
@@ -168,7 +177,8 @@ class GroupDetailViewModel @Inject constructor(
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: Exception) {
                             if (sessionManager.currentUserId.value == uid) _uiState.update {
-                                it.copy(notificationMessage = if (error is retrofit2.HttpException && error.code() == 404) "This transaction is no longer available." else failures.report("Open notified transaction", error).message)
+                                it.copy(notificationEntry = if (error is retrofit2.HttpException && error.code() in setOf(401, 403, 404)) null else it.notificationEntry,
+                                    notificationMessage = if (error is retrofit2.HttpException && error.code() == 404) "This transaction is no longer available." else failures.report("Open notified transaction", error).message)
                             }
                         }
                     }
@@ -205,10 +215,20 @@ class GroupDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 val failure = failures.report("Load Hisab", e)
                 if (sessionManager.currentUserId.value == uid) {
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, loadFailure = failure) }
+                    if (failure in setOf(AppFailure.FORBIDDEN, AppFailure.SESSION_EXPIRED, AppFailure.MISSING)) forgetAccess(failure)
+                    else _uiState.update { it.copy(isLoading = false, isRefreshing = false, loadFailure = failure,
+                        ledgerNeedsRefresh = it.ledgerNeedsRefresh || failure == AppFailure.CONFLICT) }
                 }
             }
         }
+    }
+
+    private fun forgetAccess(failure: AppFailure) {
+        historyGeneration++; historyJob?.cancel(); memberJob?.cancel(); suggestionJob?.cancel()
+        pictureJob?.cancel(); pictureRefresh?.cancel()
+        overview = null; notificationEntryId = null; handledNotificationEntry = null
+        _uiState.value = GroupDetailUiState(currentUserId = sessionManager.currentUserId.value.orEmpty(), isLoading = false, loadFailure = failure)
+        viewModelScope.launch { groupRepository.onAccessRevoked(groupId) }
     }
 
     private suspend fun observeBalances(users: List<User>, userId: String) {
@@ -286,7 +306,7 @@ class GroupDetailViewModel @Inject constructor(
         pictureGeneration++
         pictureRefresh?.cancel()
         _uiState.update { it.copy(isSavingPicture = true) }
-        pictureJob = viewModelScope.launch {
+        pictureJob = viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             try {
                 val path = groupRepository.setPicture(groupId, uri)
                 if (sessionManager.currentUserId.value != actor) return@launch
@@ -332,7 +352,7 @@ class GroupDetailViewModel @Inject constructor(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (error is retrofit2.HttpException && error.code() in setOf(401, 403, 404) && sessionManager.currentUserId.value == actor) {
-                    _uiState.update { it.copy(group = null, members = emptyList(), loadFailure = failures.report("Refresh Hisab pictures", error)) }
+                    forgetAccess(failures.report("Refresh Hisab pictures", error))
                 }
             }
         }
@@ -500,26 +520,15 @@ class GroupDetailViewModel @Inject constructor(
         }
         if (!validateAmount(amount)) return
 
-        val splitShares = LedgerAmounts.splitExpense(amount, creditorId, members)
-        if (splitShares == null) {
+        if (BigDecimal.valueOf(amount).movePointRight(3) < members.distinct().size.toBigDecimal()) {
             _uiState.update { it.copy(ledgerFormError = "The amount is too small to split among all members.") }
             return
         }
-        
+        val operationId = UUID.randomUUID().toString()
+        val membership = LedgerAmounts.membershipHash(members)
         updateLedger(onSaved) {
-            val entries = splitShares.map { share ->
-                HisabEntry(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    debtorId = share.debtorId,
-                    creditorId = creditorId,
-                    amount = share.amount,
-                    description = description,
-                    timestamp = System.currentTimeMillis(),
-                    type = "EXPENSE"
-                )
-            }
-            hisabRepository.createBatchEntries(entries)
+            if (sessionManager.currentUserId.value != creditorId) throw CancellationException("The active account changed")
+            hisabRepository.splitExpense(groupId, amount, description, operationId, membership, creditorId)
         }
     }
 
@@ -537,23 +546,13 @@ class GroupDetailViewModel @Inject constructor(
             _uiState.update { it.copy(ledgerFormError = "Each repayment must be within the amount owed.") }
             return
         }
+        val actor = _uiState.value.currentUserId
+        val operationId = UUID.randomUUID().toString()
         updateLedger(onSaved) {
-            val entries = amounts.map { (debtorId, amount) ->
-                HisabEntry(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    debtorId = creditorId, // Reverse the original debt to record repayment.
-                    creditorId = debtorId,
-                    amount = amount,
-                    description = description,
-                    timestamp = System.currentTimeMillis(),
-                    type = "REPAYMENT"
-                )
-            }
-            hisabRepository.createBatchEntries(entries)
+            hisabRepository.recordRepayments(groupId, creditorId, amounts, description, operationId, actor)
         }
     }
-    
+
     fun sendInvite(uniqueId: String) {
         if (_uiState.value.isSendingRequest) return
         if (uniqueId.length != 12) {
@@ -561,15 +560,19 @@ class GroupDetailViewModel @Inject constructor(
             return
         }
         
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSendingRequest = true, requestError = null, requestSuccessMessage = null) }
+        val actor = sessionManager.currentUserId.value ?: return
+        _uiState.update { it.copy(isSendingRequest = true, requestError = null, requestSuccessMessage = null) }
+        invitationMutation = viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             try {
                 requestRepository.sendRequest(uniqueId, groupId)
+                if (sessionManager.currentUserId.value != actor) return@launch
                 _uiState.update { it.copy(
                     isSendingRequest = false,
                     requestSuccessMessage = "Invitation sent successfully!"
                 )}
-            } catch (e: Exception) {
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) {
+                if (sessionManager.currentUserId.value != actor) return@launch
                 val failure = failures.report("Send invitation", e)
                 _uiState.update { it.copy(
                     isSendingRequest = false,
@@ -587,18 +590,20 @@ class GroupDetailViewModel @Inject constructor(
     
     fun leaveGroup(onComplete: () -> Unit) {
         if (_uiState.value.isLeaving) return
+        val actor = sessionManager.currentUserId.value ?: return
         _uiState.update { it.copy(isLeaving = true, leaveError = null) }
-        viewModelScope.launch {
+        leaveMutation = viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             try {
                 groupRepository.leaveGroup(groupId)
-                onComplete()
+                if (sessionManager.currentUserId.value == actor) onComplete()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (sessionManager.currentUserId.value != actor) return@launch
                 val failure = failures.report("Leave Hisab", e)
                 _uiState.update { it.copy(leaveError = failure.message) }
             } finally {
-                _uiState.update { it.copy(isLeaving = false) }
+                if (sessionManager.currentUserId.value == actor) _uiState.update { it.copy(isLeaving = false) }
             }
         }
     }
@@ -628,16 +633,19 @@ class GroupDetailViewModel @Inject constructor(
 
     private fun updateLedger(onSaved: (() -> Unit)? = null, update: suspend () -> Unit) {
         if (_uiState.value.isUpdatingLedger || _uiState.value.isRefreshing || _uiState.value.ledgerNeedsRefresh) return
+        val actor = _uiState.value.currentUserId.takeIf { it.isNotBlank() && it == sessionManager.currentUserId.value } ?: return
         _uiState.update { it.copy(isUpdatingLedger = true, requestError = null, ledgerFormError = null, clearRecordsError = null) }
-        viewModelScope.launch {
+        ledgerMutation = viewModelScope.launch(com.example.hisab.util.AccountOperation(actor)) {
             var saved = false
             try {
                 update()
+                if (sessionManager.currentUserId.value != actor) return@launch
                 saved = true
                 onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (sessionManager.currentUserId.value != actor) return@launch
                 val failure = failures.report("Update ledger", e)
                 val needsRefresh = failure in setOf(AppFailure.TIMEOUT, AppFailure.UNAVAILABLE,
                     AppFailure.INVALID_RESPONSE, AppFailure.STORAGE, AppFailure.CONFLICT)
@@ -648,9 +656,9 @@ class GroupDetailViewModel @Inject constructor(
                     else it.copy(ledgerFormError = message, ledgerNeedsRefresh = needsRefresh)
                 }
             } finally {
-                _uiState.update { it.copy(isUpdatingLedger = false) }
+                if (sessionManager.currentUserId.value == actor) _uiState.update { it.copy(isUpdatingLedger = false) }
             }
-            if (saved && overview != null) loadData()
+            if (saved && sessionManager.currentUserId.value == actor && overview != null) loadData()
         }
     }
 

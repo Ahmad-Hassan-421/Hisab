@@ -17,6 +17,11 @@ class LedgerAggregateTest {
         assertEquals(BigDecimal("0.000"), ledgerNetAmount(row("0", "0.000499999")))
     }
     @Test(expected = RequestFailure::class)
+    fun invalidRowsCannotHideBehindAnOtherwiseZeroAggregate() {
+        ledgerNetAmount(Document("exact", 0).append("legacy", 0).append("invalid", 1))
+    }
+
+    @Test(expected = RequestFailure::class)
     fun nonFiniteStoredAmountsNeverBecomeAVisibleBalance() {
         ledgerNetAmount(Document("exact", Decimal128.POSITIVE_INFINITY).append("legacy", Decimal128(0)))
     }

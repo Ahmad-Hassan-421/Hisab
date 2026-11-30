@@ -1,5 +1,7 @@
 package com.hisab.server.features.accounts
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.features.realtime.WebSocketManager
 import com.hisab.server.models.UserDocument
@@ -167,7 +169,7 @@ fun Route.passwordRecoveryRoutes() {
             }
         }
 
-        authenticate("auth-jwt") {
+        accountAuthenticated() {
             route("/verification") {
                 get {
                     val user = MongoClientProvider.users.findOne(UserDocument::id eq call.authenticatedUserId)

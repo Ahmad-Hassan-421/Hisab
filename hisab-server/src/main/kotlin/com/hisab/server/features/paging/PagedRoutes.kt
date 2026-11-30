@@ -1,5 +1,7 @@
 package com.hisab.server.features.paging
 
+import com.hisab.server.plugins.accountAuthenticated
+
 import com.hisab.server.database.MongoClientProvider
 import com.hisab.server.database.PairBalance
 import com.hisab.server.database.groupPairBalances
@@ -57,7 +59,7 @@ private fun Document.entry() = HisabEntryDocument(
 
 
 fun Route.pagedRoutes() {
-    authenticate("auth-jwt") {
+    accountAuthenticated() {
         route("/v2") {
             install(PrivacyAccess)
             get("/dashboard/summary") {
