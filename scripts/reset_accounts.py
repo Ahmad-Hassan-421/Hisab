@@ -17,8 +17,23 @@ ACCOUNT_COLLECTIONS = (
     "admin_audit_log",
     "privacy_data_requests",
     "account_recovery_limits",
+    "ledger_command_receipts",
+    "anonymous_deletion_receipts",
+    "hard_copy_of_user_data",
+    "archived_hisab_records",
+    "recovered_hisabs",
+    "recovered_hisab_records",
+    "hisab_recovery_jobs",
+    "personal_files",
+    "file_cleanup",
+    "notification_devices",
+    "notification_outbox",
+    "notification_preferences",
+    "notification_deliveries",
+    "media_assets",
+    "media_references",
 )
-PUBLIC_COLLECTIONS = {"invite_message_document"}
+PUBLIC_COLLECTIONS = {"invite_message_document", "release_notification_jobs"}
 
 
 def reset_accounts(database, apply):
